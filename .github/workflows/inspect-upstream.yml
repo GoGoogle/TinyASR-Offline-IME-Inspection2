@@ -1,0 +1,80 @@
+name: Inspect TinyASR upstream
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Checkout TinyASR
+        uses: actions/checkout@v4
+        with:
+          repository: dkaraush/tinyasr
+          path: upstream/tinyasr
+          fetch-depth: 1
+
+      - name: Collect source API and build information
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p report
+          cd upstream/tinyasr
+          {
+            echo "# TinyASR source inspection"
+            echo
+            echo "Commit: $(git rev-parse HEAD)"
+            echo "Inspected: $(date -u +%FT%TZ)"
+            echo
+            echo "## Cargo.toml"
+            cat Cargo.toml
+            echo
+            echo "## C headers"
+            for f in include/tinyasr.h include/tinylid.h; do
+              if [ -f "$f" ]; then
+                echo "### $f"
+                cat "$f"
+                echo
+              fi
+            done
+            echo "## Rust C API symbols"
+            grep -RInE 'extern "C"|no_mangle|export_name|tinyasr_|tinylid_' \
+              src include --include='*.rs' --include='*.h' | head -1000 || true
+            echo
+            echo "## Model files tracked in source repo"
+            find models -maxdepth 2 -type f -printf '%p\t%s bytes\n' 2>/dev/null | sort || true
+            echo
+            echo "## License"
+            cat LICENSE
+          } > ../../report/REPORT.md
+          cd ../..
+          find upstream/tinyasr -type f ! -path '*/.git/*' | sort > report/source-files.txt
+
+      - name: Collect Hugging Face model file list
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request
+          url = "https://huggingface.co/api/models/TelegramMessenger/TinyASR/tree/main?recursive=true&expand=false"
+          req = urllib.request.Request(url, headers={"User-Agent": "tinyasr-android-ime-inspector"})
+          with urllib.request.urlopen(req, timeout=45) as r:
+              items = json.load(r)
+          with open("report/model-repo-files.txt", "w", encoding="utf-8") as f:
+              for item in items:
+                  f.write("{}\t{}\t{}\n".format(
+                      item.get("type", ""), item.get("size", ""), item.get("path", "")))
+          PY
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: tinyasr-upstream-inspection
+          path: report/
+          if-no-files-found: error
+          retention-days: 14
