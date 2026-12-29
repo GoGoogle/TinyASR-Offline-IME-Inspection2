@@ -1,0 +1,104 @@
+name: Build and publish TinyASR Offline IME
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout integration project
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and CMake
+        run: sdkmanager 'ndk;27.2.12479018' 'cmake;3.22.1'
+
+      - name: Set up Rust for Android ARM64
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Fetch pinned TinyASR source and compile native library
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git clone https://github.com/dkaraush/tinyasr.git upstream
+          git -C upstream checkout 39021c5372df3d311c9968583c60331e03ab097b
+          mkdir -p app/src/main/cpp/include app/src/main/assets/models
+          cp upstream/include/tinyasr.h upstream/include/tinylid.h app/src/main/cpp/include/
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+          cargo build --manifest-path upstream/Cargo.toml --release --features c-api --target aarch64-linux-android
+          install -D upstream/target/aarch64-linux-android/release/libtinyasr.a app/src/main/cpp/libtinyasr.a
+          cp upstream/LICENSE THIRD_PARTY_TINYASR_LICENSE
+
+      - name: Download and unpack offline recognition models
+        shell: bash
+        run: |
+          set -euxo pipefail
+          BASE='https://huggingface.co/TelegramMessenger/TinyASR/resolve/main/models'
+          mkdir -p app/src/main/assets/models .model-cache
+          for model in zh.tzf en-ru-uk.tzf tinylid.bin silero_vad.onnx; do
+            curl --fail --location --retry 5 --retry-all-errors "$BASE/$model.gz?download=true" -o ".model-cache/$model.gz"
+            gzip -t ".model-cache/$model.gz"
+            gzip -dc ".model-cache/$model.gz" > "app/src/main/assets/models/$model"
+            test -s "app/src/main/assets/models/$model"
+          done
+          sha256sum app/src/main/assets/models/* > models-SHA256SUMS.txt
+          du -h app/src/main/assets/models/*
+
+      - name: Build ARM64 APK (Gradle debug signing)
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Prepare release files
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/TinyASR-IME-arm64-debug.apk
+          cp models-SHA256SUMS.txt dist/
+          cp THIRD_PARTY_TINYASR_LICENSE dist/
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+          ls -lh dist
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TinyASR-IME-ARM64-APK
+          path: dist/*
+          retention-days: 30
+
+      - name: Publish GitHub Release automatically
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}-{1}', github.run_number, github.run_attempt) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('TinyASR Offline IME build {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          files: dist/*
