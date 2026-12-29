@@ -2,9 +2,6 @@ name: Build and publish TinyASR Offline IME
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main, master]
-    tags: ['v*']
 
 permissions:
   contents: write
@@ -28,7 +25,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android NDK and CMake
-        run: sdkmanager 'ndk;27.2.12479018' 'cmake;3.22.1'
+        run: sdkmanager 'platform-tools' 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
 
       - name: Set up Rust for Android ARM64
         uses: dtolnay/rust-toolchain@stable
@@ -95,12 +92,11 @@ jobs:
           retention-days: 30
 
       - name: Publish GitHub Release automatically
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('build-{0}-{1}', github.run_number, github.run_attempt) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('TinyASR Offline IME build {0}', github.run_number) }}
+          tag_name: ${{ format('build-{0}-{1}', github.run_number, github.run_attempt) }}
+          name: ${{ format('TinyASR Offline IME build {0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          prerelease: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+          prerelease: true
           files: dist/*
