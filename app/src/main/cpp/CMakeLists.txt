@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(tinyasr_jni LANGUAGES C CXX)
+add_library(tinyasr_jni SHARED tinyasr_jni.cpp)
+target_include_directories(tinyasr_jni PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+find_library(log-lib log)
+target_link_libraries(tinyasr_jni PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/libtinyasr.a ${log-lib} m dl)

@@ -1,0 +1,3 @@
+This integration project contains original glue code under the terms of the GNU GPL v3.0 or later.
+The TinyASR upstream component is GPL-3.0-or-later; its upstream LICENSE is copied into the build output as THIRD_PARTY_TINYASR_LICENSE.
+See https://www.gnu.org/licenses/gpl-3.0.html
