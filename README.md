@@ -16,10 +16,10 @@
 2. 解压本 ZIP，将其中所有文件（包括隐藏目录 `.github`）上传到仓库根目录，提交到 `main` 分支。
 3. 打开仓库 **Actions**，等待 `Build and publish TinyASR Offline IME` 工作流完成。
 4. 工作流会同时上传 `TinyASR-IME-ARM64-APK` Artifact，并自动在 **Releases** 创建一个预发布版本，APK 文件名为 `TinyASR-IME-arm64-debug.apk`。
-5. 下载 APK 并安装到 ARM64 Android 设备。打开应用，授予麦克风权限；再按页面提示启用 TinyASR 输入法并设为当前输入法。
-6. 在任意输入框调出 TinyASR 键盘，点击“开始实时语音输入”。语言识别开始后，稳定文字会持续写入输入框；再次点击按钮停止录音并完成最后一段识别。
+5. 下载 APK 并安装到 ARM64 Android 设备。打开应用，首次会自动请求麦克风权限；再按页面提示启用 TinyASR 输入法并设为当前输入法。
+6. 在任意输入框调出 TinyASR 键盘。中文模式使用九宫格数字键输入拼音编码，从候选栏点选汉字/词组；切换到英文模式使用 26 键 QWERTY。长按空格约 0.45 秒开始离线语音识别，松开空格停止并完成最后一段识别。短按空格输入空格。
 
-之后每次向 `main` / `master` 推送代码，都会自动构建 APK 并创建新的 `build-*` GitHub Release。推送 `v*` 格式标签（例如 `v1.0.1`）时，会按该版本标签发布正式 Release。
+本工作流仅在 Actions 页面手动点击 `Build and publish TinyASR Offline IME` → `Run workflow` 时启动；每次运行都会上传 Artifact，并创建一个 `build-*` 预发布 Release。
 
 ## GitHub Actions 做什么
 
@@ -28,6 +28,15 @@
 - 从模型仓库下载 `zh.tzf.gz`、`en-ru-uk.tzf.gz`、`tinylid.bin.gz`、`silero_vad.onnx.gz`，验证 gzip 并解压为 APK assets。
 - 用 Gradle 构建仅含 `arm64-v8a` 的 APK。
 - 上传 Actions Artifact，自动创建 GitHub Release 并附带 APK、模型校验值及上游许可证。
+
+## 键盘输入
+
+- 中文九宫格：数字键 2–9 对应 ABC/DEF/GHI/JKL/MNO/PQRS/TUV/WXYZ，输入拼音数字编码后从候选栏选词；1 键循环输入常用中文标点。
+- 英文键盘：标准 QWERTY 26 键，支持 Shift 大小写、数字/符号页、常用标点、删除和回车。
+- 中/英切换、符号页切换、空格及回车均由键盘内按键完成。
+- 长按空格启动离线语音识别，松开空格停止；识别语言由 TinyLID 自动判断中文或英语。
+
+**词库说明：** 当前版本内置的是轻量常用词候选表，支持常见拼音和短语，不等同于 Gboard 的完整动态词库、云端联想或整句输入能力。语音识别仍使用 TinyASR 本地模型。
 
 ## 实时识别逻辑
 
